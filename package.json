@@ -1,0 +1,16 @@
+{
+  "name": "mgnews",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22.12"
+  },
+  "dependencies": {
+    "cheerio": "1.1.2",
+    "robots-parser": "3.0.1"
+  }
+}
