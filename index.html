@@ -1,0 +1,59 @@
+<!doctype html><html lang=ko><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>문경 게시판 모니터 | MG NEWS</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#152c39;font:15px/1.6 system-ui,sans-serif;word-break:keep-all}main,header div{width:min(1100px,92%);margin:auto}header{background:#112f39;color:white;padding:18px 0}header b{letter-spacing:2px;color:#78ecd0;margin-right:22px}h1{margin:36px 0 0;letter-spacing:-1.6px}p,small{color:#5b707d}button,input,select{font:inherit;padding:10px 14px;border:1px solid #dae2e6;border-radius:9px;background:white;color:inherit}button{cursor:pointer}button:hover,a:hover{opacity:.75}#refresh{float:right;background:#087664;color:white;margin-top:5px}section,nav,article{display:flex;gap:12px;align-items:center;flex-wrap:wrap}section button{flex:1;text-align:left;min-width:98px;padding:16px}strong{display:block;font-size:30px}button[aria-pressed=true]{background:#163f49;color:white}nav{margin:24px 0 14px}input{flex:1;min-width:140px}article,#status,#list{background:white;border-radius:13px}article{padding:20px;border-bottom:1px solid #edf1f3}article div{flex:1;min-width:180px;overflow-wrap:anywhere}article b{display:block;font-size:16px}span{background:#fff2d8;color:#935000;font-size:13px;padding:4px 9px;border-radius:7px}.risk{background:#ffe9ec;color:#ac3046}a{color:#076e61;text-decoration:none}#status{padding:18px;margin-bottom:40px}#status div{padding:6px}#list>p{text-align:center;padding:45px 16px}h3{margin:32px 0 10px}small{display:block;margin-top:5px}@media(max-width:560px){section{gap:5px}section button{padding:9px;font-size:13px}article{align-items:start}nav>*{width:100%}h1{font-size:23px}}
+</style>
+<header><div><b>MG NEWS</b>문경시 · 공개 게시판</div></header><main>
+<button id=refresh>새로고침</button><h1>게시글 검토함</h1><p>자유게시판 첫 페이지의 제목을 분석합니다. 의심 표현은 원문에서 확인해 주세요.</p>
+<section id=stats></section><nav><input type=search id=q placeholder="제목 또는 탐지어 검색" aria-label="검색"><select id=source aria-label="기관"><option value="">전체 기관</option></select><select id=state aria-label="검토 상태"><option>미검토</option><option>검토 완료</option><option>전체 상태</option></select></nav>
+<div id=list aria-live=polite></div><h3>기관별 수집 상태</h3><div id=status></div>
+<script>
+const $=id=>document.getElementById(id)
+let boards=[],kind='전체 의심',done=new Set(JSON.parse(localStorage.mgDone||'[]'))
+function add(parent,tag,value,href){
+ const el=document.createElement(tag);el.textContent=value
+ if(href){el.href=href;el.target='_blank';el.rel='noopener noreferrer'}
+ parent.append(el);return el
+}
+function draw(){
+ const list=$('list'),stats=$('stats'),status=$('status')
+ for(const x of [list,stats,status])x.replaceChildren()
+ let rows=[]
+ for(const b of boards){
+ const line=add(status,'div','')
+ add(line,'a',b.name+' ↗',b.url)
+ add(line,'small',(b.error?'수집 실패 · '+b.error+'  ':'')+(b.time?(b.error?'이전 자료 · ':'')+new Date(b.time).toLocaleString('ko-KR')+' · '+b.count+'건 확인':''))
+ for(const p of b.posts){
+ const key=JSON.stringify([b.name,p.date,p.title])
+ if((!$('source').value||$('source').value===b.name)&&[!done.has(key),done.has(key),true][$('state').selectedIndex]&&(p.title+p.hits.join(' ')).includes($('q').value.trim()))rows.push({...p,key,b})
+ }}
+ add(status,'small','서버가 실행되는 동안 30분마다 확인합니다. 새로고침은 15분 이내 수집한 자료를 재사용합니다. 검토 표시는 이 브라우저에 저장됩니다.')
+ for(const label of ['전체 의심','유해 의심','광고 의심']){
+ const btn=add(stats,'button',label);btn.setAttribute('aria-pressed',kind===label)
+ add(btn,'strong',boards.some(b=>b.time)?rows.filter(p=>label==='전체 의심'||p.kind===label).length:'—')
+ btn.onclick=()=>{kind=label;draw()}
+ }
+ for(const p of rows.sort((a,b)=>b.date.localeCompare(a.date))){
+ if(kind!=='전체 의심'&&p.kind!==kind)continue
+ const row=add(list,'article','')
+ add(row,'span',p.kind).className=p.kind==='유해 의심'?'risk':''
+ const box=add(row,'div','');add(box,'b',p.title)
+ add(box,'small',p.b.name+' · '+p.date+' · '+p.hits.join(', ')+(p.b.error?' · 이전 자료':''))
+ add(row,'a',p.link===p.b.url?'목록 ↗':'원문 ↗',p.link)
+ add(row,'button',done.has(p.key)?'검토 취소':'검토 완료').onclick=()=>{
+ if(!done.delete(p.key))done.add(p.key)
+ localStorage.mgDone=JSON.stringify([...done]);draw()}
+ }
+ if(!list.children.length)add(list,'p',boards.some(b=>b.time)?'수집된 자료 중 조건에 맞는 글이 없습니다.':'수집된 자료가 없습니다. 기관별 상태를 확인해 주세요.')
+}
+async function update(){
+ $('refresh').disabled=true;$('list').textContent='공개 게시판을 확인하고 있습니다…'
+ try{
+ boards=await (await fetch('/api')).json()
+ if($('source').length===1)for(const b of boards)add($('source'),'option',b.name)
+ draw()
+ }catch{$('list').textContent='수집 서버에 연결할 수 없습니다. 서버 실행 상태를 확인해 주세요.'}
+ finally{$('refresh').disabled=false}
+}
+for(const id of ['source','state','q'])$(id).oninput=draw
+$('refresh').onclick=update;update();setInterval(update,1800000)
+</script></main></html>
