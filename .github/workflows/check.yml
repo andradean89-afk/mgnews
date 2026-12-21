@@ -1,0 +1,28 @@
+name: Board check
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: |
+          NODE_ENV=test node --input-type=module <<'JS'
+          import {parse,classify} from './server.js'
+          import assert from 'node:assert/strict'
+          assert.equal(classify('태/양/광').kind,'광고 의심')
+          assert.equal(classify('불법 도박').kind,'유해 의심')
+          assert.equal(classify('시민 회의'),undefined)
+          const html='<meta charset=utf-8><table><tr><td>1</td><td>무료 상담</td><td>2026-12-19</td></tr></table>'
+          assert.equal(parse(Buffer.from(html),'https://example.org').posts.length,1)
+          JS
+      - run: |
+          node server.js &
+          sleep 2
+          curl -fsS http://127.0.0.1:3000/api | node -e "const b=JSON.parse(require('fs').readFileSync(0)); for(const x of b) console.log(x.name,x.error||x.count); if(b.some(x=>x.error)) process.exit(1)"
